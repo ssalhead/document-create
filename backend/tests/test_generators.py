@@ -44,49 +44,32 @@ class TestDocxGenerator:
 
 
 class TestPptxGenerator:
-    def test_replace_placeholders(self, tmp_path, sample_data):
+    def test_slide_with_title_and_body(self, tmp_path):
         from app.services.generators.pptx_gen import PptxGenerator
 
-        # Create template
+        # Create template with a title slide layout
         template_path = tmp_path / "template.pptx"
         prs = Presentation()
-        slide_layout = prs.slide_layouts[0]
-        slide = prs.slides.add_slide(slide_layout)
-        slide.shapes.title.text = "{{report_title}}"
-        slide.placeholders[1].text = "{{date}} | {{author}}"
-        prs.save(str(template_path))
-
-        output_path = str(tmp_path / "output.pptx")
-        gen = PptxGenerator()
-        result = gen.generate(str(template_path), sample_data, output_path)
-
-        assert Path(result).exists()
-        output_prs = Presentation(result)
-        slide = output_prs.slides[0]
-        assert "2024년 3분기 영업 보고서" in slide.shapes.title.text
-
-    def test_dynamic_chart(self, tmp_path):
-        from app.services.generators.pptx_gen import PptxGenerator
-
-        template_path = tmp_path / "template.pptx"
-        prs = Presentation()
-        slide = prs.slides.add_slide(prs.slide_layouts[6])
+        slide = prs.slides.add_slide(prs.slide_layouts[0])
         prs.save(str(template_path))
 
         data = {
-            "monthly_sales": [
-                {"month": "1월", "revenue": 100},
-                {"month": "2월", "revenue": 120},
-                {"month": "3월", "revenue": 150},
+            "report_name": "2024년 3분기 영업 보고서",
+            "style_profile": {
+                "title": {"font_name": "맑은 고딕", "font_size": 266700, "bold": True, "color": "26247B"},
+                "subtitle": {"font_name": "맑은 고딕", "font_size": 177800},
+                "body": {"font_name": "맑은 고딕", "font_size": 165100},
+                "table_header": {"font_name": "맑은 고딕", "font_size": 140000, "color": "FFFFFF", "bold": True, "fill_color": "26247B"},
+                "table_cell": {"font_name": "맑은 고딕", "font_size": 127000},
+                "theme_colors": {},
+            },
+            "slides": [
+                {
+                    "layout_index": 0,
+                    "title": "Original Title",
+                    "subtitle": "부제목",
+                },
             ],
-            "_slide_config": [{
-                "type": "dynamic_chart",
-                "chart_type": "bar",
-                "data_key": "monthly_sales",
-                "x_axis": "month",
-                "y_axis": "revenue",
-                "title": "월별 매출",
-            }],
         }
 
         output_path = str(tmp_path / "output.pptx")
@@ -95,10 +78,12 @@ class TestPptxGenerator:
 
         assert Path(result).exists()
         output_prs = Presentation(result)
-        # Original slide + chart slide
-        assert len(output_prs.slides) == 2
+        assert len(output_prs.slides) == 1
+        slide = output_prs.slides[0]
+        # First slide title should be overridden with report_name
+        assert slide.shapes.title.text == "2024년 3분기 영업 보고서"
 
-    def test_dynamic_table(self, tmp_path):
+    def test_chart_slide(self, tmp_path):
         from app.services.generators.pptx_gen import PptxGenerator
 
         template_path = tmp_path / "template.pptx"
@@ -107,15 +92,23 @@ class TestPptxGenerator:
         prs.save(str(template_path))
 
         data = {
-            "department_kpi": [
-                {"부서": "영업1팀", "목표": "50억", "실적": "53억"},
-                {"부서": "영업2팀", "목표": "45억", "실적": "47억"},
+            "style_profile": {
+                "title": {}, "subtitle": {}, "body": {},
+                "table_header": {}, "table_cell": {},
+                "theme_colors": {"accent1": "4472C4", "accent2": "ED7D31"},
+            },
+            "slides": [
+                {
+                    "layout_index": 6,
+                    "title": "월별 매출",
+                    "chart": {
+                        "type": "bar",
+                        "categories": ["1월", "2월", "3월"],
+                        "series": [{"name": "매출", "values": [100, 120, 150]}],
+                        "title": "월별 매출",
+                    },
+                },
             ],
-            "_slide_config": [{
-                "type": "dynamic_table",
-                "data_key": "department_kpi",
-                "columns": ["부서", "목표", "실적"],
-            }],
         }
 
         output_path = str(tmp_path / "output.pptx")
@@ -123,6 +116,46 @@ class TestPptxGenerator:
         result = gen.generate(str(template_path), data, output_path)
 
         assert Path(result).exists()
+        output_prs = Presentation(result)
+        assert len(output_prs.slides) == 1
+
+    def test_table_slide(self, tmp_path):
+        from app.services.generators.pptx_gen import PptxGenerator
+
+        template_path = tmp_path / "template.pptx"
+        prs = Presentation()
+        prs.slides.add_slide(prs.slide_layouts[6])
+        prs.save(str(template_path))
+
+        data = {
+            "style_profile": {
+                "title": {}, "subtitle": {}, "body": {},
+                "table_header": {"font_name": "맑은 고딕", "bold": True, "color": "FFFFFF", "fill_color": "26247B"},
+                "table_cell": {"font_name": "맑은 고딕"},
+                "theme_colors": {},
+            },
+            "slides": [
+                {
+                    "layout_index": 6,
+                    "title": "KPI 현황",
+                    "table": {
+                        "headers": ["부서", "목표", "실적"],
+                        "rows": [
+                            ["영업1팀", "50억", "53억"],
+                            ["영업2팀", "45억", "47억"],
+                        ],
+                    },
+                },
+            ],
+        }
+
+        output_path = str(tmp_path / "output.pptx")
+        gen = PptxGenerator()
+        result = gen.generate(str(template_path), data, output_path)
+
+        assert Path(result).exists()
+        output_prs = Presentation(result)
+        assert len(output_prs.slides) == 1
 
 
 class TestXlsxGenerator:

@@ -55,7 +55,7 @@ export default function ReportHistory({ refreshTrigger }: ReportHistoryProps) {
       (r) => r.status === 'pending' || r.status === 'processing'
     );
     if (!hasPending) return;
-    const interval = setInterval(fetchReports, 5000);
+    const interval = setInterval(fetchReports, 2000);
     return () => clearInterval(interval);
   }, [reports, fetchReports]);
 
@@ -160,7 +160,7 @@ export default function ReportHistory({ refreshTrigger }: ReportHistoryProps) {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-gray-900 truncate">{report.name}</p>
                     <div className="flex items-center gap-2 mt-1">
-                      <StatusBadge status={report.status} />
+                      <StatusBadge status={report.status} progressStep={report.progress_step} />
                       <span className="text-xs text-gray-400 flex items-center gap-1">
                         <Clock size={10} />
                         {formatDate(report.created_at)}

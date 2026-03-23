@@ -6,7 +6,6 @@ import type {
   Report,
   ReportVersion,
   SourceConfig,
-  DataMapping,
 } from '../types';
 
 const api = axios.create({
@@ -91,7 +90,8 @@ export async function createReport(data: {
   name: string;
   template_id: string;
   source_ids: string[];
-  data_mapping: DataMapping;
+  prompt: string;
+  skip_cache?: boolean;
 }): Promise<Report> {
   const res = await api.post('/reports', data);
   return res.data;

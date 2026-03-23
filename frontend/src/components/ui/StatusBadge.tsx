@@ -16,9 +16,15 @@ const statusLabels: Record<ReportStatus, string> = {
 
 interface StatusBadgeProps {
   status: ReportStatus;
+  progressStep?: string;
 }
 
-export default function StatusBadge({ status }: StatusBadgeProps) {
+export default function StatusBadge({ status, progressStep }: StatusBadgeProps) {
+  const label =
+    status === 'processing' && progressStep
+      ? progressStep
+      : statusLabels[status];
+
   return (
     <span
       className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border ${statusStyles[status]}`}
@@ -26,7 +32,7 @@ export default function StatusBadge({ status }: StatusBadgeProps) {
       {status === 'processing' && (
         <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
       )}
-      {statusLabels[status]}
+      {label}
     </span>
   );
 }

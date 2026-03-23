@@ -44,6 +44,7 @@ export interface Template {
   name: string;
   description: string;
   schema_def: Record<string, unknown> | string;
+  style_analysis?: Record<string, unknown> | null;
   file_path: string;
   created_at: string;
 }
@@ -64,7 +65,9 @@ export interface Report {
   template_id: string;
   source_ids: string[];
   data_mapping: DataMapping;
+  prompt?: string;
   status: ReportStatus;
+  progress_step?: string;
   output_path?: string;
   error_message?: string;
   created_at: string;
@@ -76,6 +79,7 @@ export interface ReportVersion {
   report_id: string;
   version: number;
   status: ReportStatus;
+  progress_step?: string;
   output_path?: string;
   created_at: string;
 }

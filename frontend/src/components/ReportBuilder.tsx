@@ -5,12 +5,13 @@ import {
   ChevronRight,
   Sparkles,
   LayoutTemplate,
-  ArrowRight,
   Link,
   AlertCircle,
   CheckCircle2,
+  MessageSquare,
+  Database,
 } from 'lucide-react';
-import type { DataSource, Template, DataMapping, DataPreview } from '../types';
+import type { DataSource, Template } from '../types';
 import * as api from '../services/api';
 import Modal from './ui/Modal';
 import Spinner from './ui/Spinner';
@@ -30,24 +31,22 @@ export default function ReportBuilder({
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
-  const [dataMapping, setDataMapping] = useState<DataMapping>({});
+  const [prompt, setPrompt] = useState('');
   const [reportName, setReportName] = useState('');
   const [generating, setGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<'success' | 'error' | null>(null);
   const [generationError, setGenerationError] = useState('');
+  const [skipCache, setSkipCache] = useState(false);
 
   // Template upload
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploadName, setUploadName] = useState('');
   const [uploadDesc, setUploadDesc] = useState('');
-  const [uploadSchema, setUploadSchema] = useState('');
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
-  // Source field previews (cached)
-  const [sourceFields, setSourceFields] = useState<Record<string, string[]>>({});
-  const [loadingFields, setLoadingFields] = useState(false);
+  const selectedSources = sources.filter((s) => selectedSourceIds.includes(s.id));
 
   const fetchTemplates = useCallback(async () => {
     setLoadingTemplates(true);
@@ -65,57 +64,6 @@ export default function ReportBuilder({
     fetchTemplates();
   }, [fetchTemplates]);
 
-  // Load fields from selected sources
-  useEffect(() => {
-    const loadFields = async () => {
-      if (selectedSourceIds.length === 0) return;
-      setLoadingFields(true);
-      const newFields: Record<string, string[]> = {};
-      for (const id of selectedSourceIds) {
-        if (sourceFields[id]) {
-          newFields[id] = sourceFields[id];
-          continue;
-        }
-        try {
-          const preview: DataPreview = await api.previewSource(id);
-          newFields[id] = preview.columns;
-        } catch {
-          newFields[id] = [];
-        }
-      }
-      setSourceFields((prev) => ({ ...prev, ...newFields }));
-      setLoadingFields(false);
-    };
-    loadFields();
-  }, [selectedSourceIds]);
-
-  const getTemplateFields = (): string[] => {
-    if (!selectedTemplate) return [];
-    try {
-      const schema =
-        typeof selectedTemplate.schema_def === 'string'
-          ? JSON.parse(selectedTemplate.schema_def)
-          : selectedTemplate.schema_def;
-      if (schema && typeof schema === 'object') {
-        // Accept { fields: [...] } or { field1: type, field2: type }
-        if (Array.isArray(schema.fields)) return schema.fields;
-        if (Array.isArray(schema)) return schema;
-        return Object.keys(schema);
-      }
-    } catch {
-      // ignore
-    }
-    return [];
-  };
-
-  const templateFields = getTemplateFields();
-  const selectedSources = sources.filter((s) => selectedSourceIds.includes(s.id));
-
-  const allSourceFieldOptions = selectedSources.flatMap((s) => {
-    const fields = sourceFields[s.id] || [];
-    return fields.map((f) => ({ source_id: s.id, source_field: f, label: `${s.name} > ${f}` }));
-  });
-
   const handleUploadTemplate = async () => {
     if (!uploadName.trim() || !uploadFile) {
       setUploadError('Name and file are required');
@@ -127,13 +75,11 @@ export default function ReportBuilder({
       const fd = new FormData();
       fd.append('name', uploadName);
       fd.append('description', uploadDesc);
-      fd.append('schema_def', uploadSchema || '{}');
       fd.append('file', uploadFile);
       await api.uploadTemplate(fd);
       setShowUploadModal(false);
       setUploadName('');
       setUploadDesc('');
-      setUploadSchema('');
       setUploadFile(null);
       fetchTemplates();
     } catch (err: unknown) {
@@ -164,11 +110,12 @@ export default function ReportBuilder({
         name: reportName,
         template_id: selectedTemplate.id,
         source_ids: selectedSourceIds,
-        data_mapping: dataMapping,
+        prompt: prompt,
+        skip_cache: skipCache,
       });
       setGenerationResult('success');
       setReportName('');
-      setDataMapping({});
+      setPrompt('');
       onReportCreated();
     } catch (err: unknown) {
       setGenerationResult('error');
@@ -212,7 +159,7 @@ export default function ReportBuilder({
             <EmptyState
               icon={LayoutTemplate}
               title="No Templates"
-              description="Upload a template to get started"
+              description="Upload a PPTX template to use as a style reference"
               action={
                 <button
                   onClick={() => setShowUploadModal(true)}
@@ -240,6 +187,9 @@ export default function ReportBuilder({
                       {t.description && (
                         <p className="text-xs text-gray-500 mt-0.5 truncate">{t.description}</p>
                       )}
+                      {t.style_analysis && (
+                        <p className="text-xs text-green-600 mt-0.5">Style analyzed</p>
+                      )}
                     </div>
                     <button
                       onClick={(e) => {
@@ -263,13 +213,13 @@ export default function ReportBuilder({
           )}
         </section>
 
-        {/* Step 2: Map Data */}
+        {/* Step 2: Describe Report (Prompt) */}
         <section>
           <div className="flex items-center gap-2 mb-3">
             <span className="w-6 h-6 rounded-full bg-primary-100 text-primary-700 text-xs font-bold flex items-center justify-center">
               2
             </span>
-            <h3 className="text-sm font-medium text-gray-800">Map Data Fields</h3>
+            <h3 className="text-sm font-medium text-gray-800">Describe Your Report</h3>
           </div>
 
           {!selectedTemplate ? (
@@ -279,58 +229,40 @@ export default function ReportBuilder({
               <AlertCircle size={14} />
               Select data sources from the left panel
             </div>
-          ) : loadingFields ? (
-            <div className="flex justify-center py-4">
-              <Spinner />
-            </div>
-          ) : templateFields.length === 0 ? (
-            <p className="text-xs text-gray-400 pl-8">
-              No template fields defined. The report will use all source data.
-            </p>
           ) : (
-            <div className="space-y-2 pl-8">
-              {templateFields.map((field) => {
-                const current = dataMapping[field];
-                const currentValue = current
-                  ? `${current.source_id}::${current.source_field}`
-                  : '';
-                return (
-                  <div key={field} className="flex items-center gap-2">
-                    <span className="text-xs font-mono bg-gray-100 text-gray-700 px-2 py-1 rounded min-w-[100px]">
-                      {field}
-                    </span>
-                    <ArrowRight size={14} className="text-gray-300 flex-shrink-0" />
-                    <select
-                      className="flex-1 border border-gray-200 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary-500"
-                      value={currentValue}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        if (!val) {
-                          const next = { ...dataMapping };
-                          delete next[field];
-                          setDataMapping(next);
-                        } else {
-                          const [sid, sfield] = val.split('::');
-                          setDataMapping({
-                            ...dataMapping,
-                            [field]: { source_id: sid, source_field: sfield },
-                          });
-                        }
-                      }}
-                    >
-                      <option value="">-- Select field --</option>
-                      {allSourceFieldOptions.map((opt) => (
-                        <option
-                          key={`${opt.source_id}::${opt.source_field}`}
-                          value={`${opt.source_id}::${opt.source_field}`}
-                        >
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+            <div className="pl-8 space-y-3">
+              {/* Selected sources summary */}
+              <div className="bg-gray-50 rounded-lg p-3 space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-medium text-gray-700 mb-1">
+                  <Database size={12} />
+                  Selected Data Sources
+                </div>
+                {selectedSources.map((s) => (
+                  <div key={s.id} className="text-xs text-gray-600 flex items-center gap-1">
+                    <ChevronRight size={10} className="text-gray-400" />
+                    <span className="font-medium">{s.name}</span>
+                    <span className="text-gray-400">({s.source_type})</span>
                   </div>
-                );
-              })}
+                ))}
+              </div>
+
+              {/* Prompt input */}
+              <div>
+                <label className="flex items-center gap-1.5 text-xs font-medium text-gray-600 mb-1">
+                  <MessageSquare size={12} />
+                  Prompt
+                </label>
+                <textarea
+                  rows={5}
+                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 resize-none"
+                  placeholder="Describe the report you want to generate. For example: 'Create a quarterly sales report highlighting regional performance, key metrics, and growth trends. Include charts for monthly revenue and a table comparing regions.'"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                />
+                <p className="text-xs text-gray-400 mt-1">
+                  AI will use this prompt along with your data and template style to generate the report.
+                </p>
+              </div>
             </div>
           )}
         </section>
@@ -356,6 +288,19 @@ export default function ReportBuilder({
               />
             </div>
 
+            {/* Skip cache option */}
+            <label className="flex items-center gap-2 cursor-pointer select-none py-1">
+              <input
+                type="checkbox"
+                checked={skipCache}
+                onChange={(e) => setSkipCache(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+              />
+              <span className="text-xs text-gray-600">
+                템플릿 캐시 무시 (스타일/스킬/레이아웃 재분석)
+              </span>
+            </label>
+
             {/* Summary */}
             <div className="bg-gray-50 rounded-lg p-3 text-xs text-gray-600 space-y-1">
               <div className="flex items-center gap-2">
@@ -377,11 +322,10 @@ export default function ReportBuilder({
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <ChevronRight size={12} />
+                <MessageSquare size={12} />
                 <span>
-                  Mapped fields:{' '}
-                  <strong>{Object.keys(dataMapping).length}</strong>
-                  {templateFields.length > 0 && ` / ${templateFields.length}`}
+                  Prompt:{' '}
+                  <strong>{prompt ? `${prompt.slice(0, 60)}${prompt.length > 60 ? '...' : ''}` : 'Not provided'}</strong>
                 </span>
               </div>
             </div>
@@ -394,7 +338,7 @@ export default function ReportBuilder({
               {generating ? (
                 <>
                   <Spinner size="sm" className="text-white" />
-                  Generating...
+                  Generating with AI...
                 </>
               ) : (
                 <>
@@ -458,21 +402,6 @@ export default function ReportBuilder({
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1">
-              Schema Definition (JSON)
-            </label>
-            <textarea
-              rows={4}
-              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary-500"
-              placeholder='{"fields": ["title", "date", "amount", "category"]}'
-              value={uploadSchema}
-              onChange={(e) => setUploadSchema(e.target.value)}
-            />
-            <p className="text-xs text-gray-400 mt-1">
-              Define template variable fields that can be mapped to data sources
-            </p>
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">
               Template File *
             </label>
             <div className="border-2 border-dashed border-gray-200 rounded-xl p-4 text-center hover:border-gray-300 transition-colors">
@@ -481,10 +410,11 @@ export default function ReportBuilder({
                 <p className="text-sm text-gray-600">
                   {uploadFile ? uploadFile.name : 'Click to select file'}
                 </p>
-                <p className="text-xs text-gray-400">DOCX, XLSX, HTML, etc.</p>
+                <p className="text-xs text-gray-400">PPTX files recommended for AI generation</p>
                 <input
                   type="file"
                   className="hidden"
+                  accept=".pptx,.docx,.xlsx,.pdf,.html"
                   onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                 />
               </label>

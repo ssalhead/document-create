@@ -11,6 +11,9 @@ services:
       - ./backend:/app
       - backend_uploads:/app/uploads
       - backend_outputs:/app/outputs
+      - ./backend/credentials:/app/credentials:ro
+    env_file:
+      - ./backend/.env
     environment:
       - DATABASE_URL=sqlite:///./report_generator.db
       - USE_CELERY=true
@@ -28,6 +31,9 @@ services:
       - ./backend:/app
       - backend_uploads:/app/uploads
       - backend_outputs:/app/outputs
+      - ./backend/credentials:/app/credentials:ro
+    env_file:
+      - ./backend/.env
     environment:
       - DATABASE_URL=sqlite:///./report_generator.db
       - CELERY_BROKER_URL=redis://redis:6379/0
@@ -48,8 +54,20 @@ services:
       - "5173:5173"
     volumes:
       - ./frontend/src:/app/src
+    environment:
+      - VITE_API_TARGET=http://backend:8000
     depends_on:
       - backend
+
+  crawl4ai:
+    image: unclecode/crawl4ai:latest
+    ports:
+      - "11235:11235"
+    shm_size: "1g"
+    environment:
+      - CRAWL4AI_API_TOKEN=
+    profiles:
+      - js-render
 
 volumes:
   backend_uploads:

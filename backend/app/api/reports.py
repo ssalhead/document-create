@@ -35,9 +35,11 @@ async def create_report(
         template_id=report_in.template_id,
         name=report_in.name,
         source_ids=report_in.source_ids,
-        data_mapping=report_in.data_mapping,
+        data_mapping={},
+        prompt=report_in.prompt,
         output_format=output_format,
         status="pending",
+        skip_cache=report_in.skip_cache,
     )
     db.add(report)
     db.commit()
@@ -125,6 +127,7 @@ async def regenerate_report(report_id: int, db: Session = Depends(get_db)):
         name=original.name,
         source_ids=original.source_ids,
         data_mapping=original.data_mapping,
+        prompt=original.prompt,
         output_format=original.output_format,
         status="pending",
         version=max_version + 1,

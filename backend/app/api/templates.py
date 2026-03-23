@@ -1,3 +1,4 @@
+import logging
 import shutil
 import uuid
 from pathlib import Path
@@ -9,6 +10,8 @@ from app.config import settings
 from app.db import get_db
 from app.models.template import DocumentTemplate
 from app.schemas.template import TemplateResponse
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -46,6 +49,16 @@ async def upload_template(
     import json
     schema = json.loads(schema_def) if schema_def else None
 
+    # Auto-analyze style for PPTX templates
+    style_analysis = None
+    if fmt == "pptx":
+        try:
+            from app.services.agents.style_agent import analyze_pptx_style
+            style_analysis = analyze_pptx_style(str(save_path))
+            logger.info("Auto-analyzed style for PPTX template: %s", name)
+        except Exception as e:
+            logger.warning("Failed to auto-analyze PPTX style: %s", e)
+
     template = DocumentTemplate(
         user_id=settings.DEFAULT_USER_ID,
         name=name,
@@ -53,6 +66,10 @@ async def upload_template(
         format=fmt,
         file_path=str(save_path),
         schema=schema,
+        style_analysis=style_analysis,
+        template_blueprint=None,  # Will be generated on first report run
+        template_skill=None,
+        layout_map=None,
     )
     db.add(template)
     db.commit()

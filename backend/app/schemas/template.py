@@ -19,6 +19,7 @@ class TemplateResponse(BaseModel):
     format: str
     file_path: str
     schema_def: Optional[dict[str, Any]] = None
+    style_analysis: Optional[dict[str, Any]] = None
     created_at: datetime
     updated_at: Optional[datetime]
 

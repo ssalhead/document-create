@@ -25,9 +25,16 @@ frontend/dist/
 .env.local
 .env.production
 
+# Credentials
+credentials/
+backend/credentials/
+
 # Database
 *.db
 *.sqlite3
+
+# Migration flags
+backend/.migration_flags/
 
 # Uploads & Outputs
 backend/uploads/*
